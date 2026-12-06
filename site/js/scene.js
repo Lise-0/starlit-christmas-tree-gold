@@ -190,11 +190,14 @@ import * as THREE from '../vendor/three/core/three.module.js';
             skyStops: ['#0b0603', '#150c05', '#1d1107', '#120a04', '#070402']
         };
 
-        // 预置照片来自 content.js（主人内容源），路径相对 js/ 目录
+        // 预置照片来自 content.js（主人内容源）
+        // 注意：图片 URL 由浏览器基于「页面所在目录」解析，不是基于 js/ 目录。
+        // 因此 ./vendor/... 必须原样保留：本地根路径和 GitHub Pages 子路径（/repo/）下都正确。
+        // 旧代码把它改成 ../vendor/...，在 Pages 子目录下会跳出仓库目录导致 404。
         const OWNER_CONTENT = window.XMAS_CONTENT || {};
         const DEFAULT_PHOTOS = (OWNER_CONTENT.photos && OWNER_CONTENT.photos.length)
             ? OWNER_CONTENT.photos.map(p => ({
-                src: /^data:|^\.\//.test(p.src) ? p.src.replace(/^\.\//, '../') : '../' + p.src,
+                src: /^data:|^https?:|^\//.test(p.src) ? p.src : ('./' + p.src.replace(/^\.\//, '')),
                 aspect: p.aspect || 1.4
             }))
             : [];
