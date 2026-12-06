@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#3a1a08"/>
+      <stop offset="0.55" stop-color="#9a5f18"/>
+      <stop offset="1" stop-color="#f0c063"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="30%" r="60%">
+      <stop offset="0" stop-color="#fff8e8" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#fff8e8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#g)"/>
+  <rect width="800" height="1000" fill="url(#halo)"/>
+  <g fill="none" stroke="#ffe9b8" stroke-opacity="0.5" stroke-width="2">
+    <path d="M400 250 L470 420 L650 420 L505 530 L560 700 L400 595 L240 700 L295 530 L150 420 L330 420 Z"/>
+  </g>
+  <text x="400" y="880" text-anchor="middle" fill="#fff6df" font-family="Georgia, 'Microsoft YaHei', serif" font-size="64" letter-spacing="10">记忆 02</text>
+  <text x="400" y="930" text-anchor="middle" fill="#ffd98a" font-family="Georgia, serif" font-size="22" letter-spacing="5">YOUR STORY HERE</text>
+</svg>

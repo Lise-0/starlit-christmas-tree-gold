@@ -1,0 +1,16 @@
+# 依赖目录，运行时已不再读取（全部依赖已落到 site/vendor/）
+node_modules/
+
+# WorkBuddy 应用标记与工作区数据
+*.genie
+.workbuddy/
+
+# 系统杂物
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.log

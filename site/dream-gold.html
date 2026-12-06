@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23120807'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='19' fill='%23ffe6a3'%3EM%3C/text%3E%3C/svg%3E">
+    <title>我的鎏金圣诞树 · My Christmas</title>
+    
+    
+
+
+
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    
+
+    <div id="fade-in"></div>
+
+    <!-- 1. WELCOME：访客只选择开不开摄像头 -->
+    <div id="system-loader" class="fullscreen-overlay welcome-overlay" style="z-index: 200;">
+        <div class="welcome-card" id="welcome-card" style="display: none;">
+            <div class="welcome-crest">✦</div>
+            <div class="welcome-kicker">A LITTLE CHRISTMAS MAGIC</div>
+            <div class="welcome-title">Merry<br>Christmas</div>
+            <div class="welcome-rule"><span>✧</span></div>
+            <p class="welcome-sub">一份为你点亮的圣诞祝福<br>请选择体验方式</p>
+            <button id="with-camera-btn" class="welcome-btn welcome-btn-primary" onclick="enterShow(true)">
+                <span class="welcome-btn-ico">✋</span>开启手势 · 用手互动
+            </button>
+            <button id="no-camera-btn" class="welcome-btn welcome-btn-ghost" onclick="enterShow(false)">
+                <span class="welcome-btn-ico">✧</span>不用摄像头 · 直接欣赏
+            </button>
+            <p class="welcome-privacy">摄像头画面只在本机处理，不会上传、不会显示</p>
+        </div>
+        <div class="spinner" id="sys-spinner"></div>
+        <div class="loader-text" id="sys-status">正在预加载 3D 资源…</div>
+    </div>
+
+    <!-- 2. 主人编辑页（仅 ?edit=1 可见，访客看不到） -->
+    <div id="setup-screen" class="fullscreen-overlay" style="z-index: 150; display: none;">
+        <div class="setup-container">
+            <h2 style="margin-bottom: 8px; font-weight: 400; letter-spacing: 6px;">主 人 编 辑</h2>
+            <p class="edit-hint">改好后点「生成新配置」，把内容发我重新发布，链接就会更新。</p>
+
+            <div class="setup-group">
+                <label class="setup-label">祝福语</label>
+                <input type="text" id="greeting-input" class="setup-input" placeholder="Merry Christmas" value="Merry Christmas" maxlength="25">
+            </div>
+
+            <div class="setup-group">
+                <label class="setup-label">署名</label>
+                <input type="text" id="owner-input" class="setup-input" placeholder="留空则用默认" maxlength="20">
+            </div>
+
+            <div class="setup-group">
+                <label class="setup-label">照片（不选则沿用当前预置）</label>
+                <div class="file-input-wrapper">
+                    <button class="file-btn" id="photo-btn" onclick="document.getElementById('photo-input').click()">选择图片</button>
+                    <input type="file" id="photo-input" multiple accept="image/*" style="display: none;" onchange="handleSetupFiles(this, 'photo-btn')">
+                </div>
+            </div>
+
+            <div class="setup-group">
+                <label class="setup-label">背景音乐（不选则沿用当前）</label>
+                <div class="file-input-wrapper">
+                    <button class="file-btn" id="music-btn" onclick="document.getElementById('music-input').click()">选择音频</button>
+                    <input type="file" id="music-input" accept="audio/*" style="display: none;" onchange="handleSetupFiles(this, 'music-btn')">
+                </div>
+            </div>
+
+            <div class="setup-group">
+                <label class="setup-label">画质</label>
+                <select id="quality-select" class="setup-input" onchange="changeQuality(this.value)">
+                    <option value="low">流畅 · 省电（12000 粒子）</option>
+                    <option value="mid">均衡（28000 粒子）</option>
+                    <option value="high">极致（42000 粒子）</option>
+                </select>
+            </div>
+
+            <button class="file-btn" style="margin-top: 6px;" onclick="previewEdit()">预览效果</button>
+            <button class="action-btn" onclick="exportContent()">生成新配置</button>
+            <p id="export-tip" class="edit-hint" style="margin-top: 16px; text-align: left;"></p>
+            <textarea id="export-text" class="setup-input" style="display: none; height: 150px; font-size: 10px; margin-top: 8px;" readonly></textarea>
+            <button id="download-btn" class="file-btn" style="display: none; margin-top: 8px;" onclick="downloadContent()">下载 content.js</button>
+            <button class="file-btn" style="margin-top: 8px;" onclick="copyShareLink()">复制访客链接（不含编辑入口）</button>
+        </div>
+    </div>
+
+    <!-- MAIN SCENE -->
+    <div id="canvas-container"></div>
+    <canvas id="fireworks-canvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="title-flourish">✦ &nbsp; ✧ &nbsp; ✦</div>
+        <h1 id="main-title">Merry Christmas</h1>
+        <div class="title-ornament"><span></span>✦<span></span></div>
+        <div id="credit">MY CHRISTMAS · 我的专属圣诞树</div>
+    </div>
+
+    <!-- WEBCAM -->
+    <div id="diag"></div>
+    <div id="webcam-wrapper">
+        <video id="webcam" autoplay playsinline style="display:none;"></video>
+        <canvas id="webcam-preview"></canvas>
+    </div>
+
+    
+
+    
+<!-- 统一入口：重新开始（单鎏金主题，无版本选择页）+ H 键沉浸模式 -->
+    <div id="photo-controls">
+        <button id="photo-prev" title="上一张" onclick="switchPhoto(-1)">‹</button>
+        <button id="photo-save" title="保存当前画面" onclick="saveSnapshot()">保存画面</button>
+        <button id="photo-next" title="下一张" onclick="switchPhoto(1)">›</button>
+        <button id="photo-close" title="退出放大" onclick="exitPhotoFocus()">✕</button>
+    </div>
+    <button id="music-toggle" title="开关背景音乐" onclick="toggleMusic()">♪</button>
+
+    <a id="back-menu" href="./">↻ 重新开始</a>
+    
+    
+    <!-- 3D 模块看门狗：老系统不支持 ES Module / importmap 时会静默失败，这里兜底提示 -->
+    
+    <script src="./js/content.js"></script>
+    <script src="./js/app.js"></script>
+    <script type="module" src="./js/scene.js"></script>
+</body>
+
+</html>
