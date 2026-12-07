@@ -118,6 +118,30 @@
     <button id="music-toggle" title="开关背景音乐" onclick="toggleMusic()">♪</button>
 
     <a id="back-menu" href="./">↻ 重新开始</a>
+
+    <!-- 访客：专属成品页名牌 -->
+    <div id="gift-badge"></div>
+
+    <!-- 主人端：右下角悬浮按钮 + 专属链接面板（仅 ?edit=1 显示） -->
+    <button id="exclusive-fab" onclick="openExclusivePanel()" title="生成专属链接">
+        <span class="fab-icon">🔗</span> 生成专属链接
+    </button>
+    <div id="exclusive-panel" onclick="if(event.target===this)closeExclusivePanel()">
+        <div class="exclusive-card ex-exclusive-card">
+            <span class="ex-close" onclick="closeExclusivePanel()">✕</span>
+            <h3>专属链接</h3>
+            <p class="ex-sub">给这份祝福起个名字，把照片和祝福打包进一条链接。<br>发给谁，谁打开就能看到你设置好的成品，且无法修改。</p>
+            <label class="setup-label">祝福的名字（例如：给小美的圣诞惊喜）</label>
+            <input type="text" id="gift-name-input" class="setup-input" placeholder="给这份祝福起个名字" maxlength="30">
+            <div id="ex-progress" class="ex-progress">点「生成」后会先压缩照片，稍等几秒。</div>
+            <textarea id="ex-link-box" class="ex-link-box" readonly placeholder="生成的链接会出现在这里"></textarea>
+            <div class="ex-actions">
+                <button class="ex-primary" id="ex-gen-btn" onclick="generateGiftLink()">生成链接</button>
+                <button class="ex-ghost" id="ex-copy-btn" onclick="copyGiftLink()" style="display:none;">复制链接</button>
+            </div>
+            <p class="ex-warn">提示：照片会被压缩后放进链接里，链接较长。微信等App若能正常发送即可直接分享；个别平台可能截断超长链接，遇到时把链接作为文件/文本发送。</p>
+        </div>
+    </div>
     
     
     <!-- 3D 模块看门狗：老系统不支持 ES Module / importmap 时会静默失败，这里兜底提示 -->
