@@ -246,6 +246,18 @@ import * as THREE from '../vendor/three/core/three.module.js';
             photos.forEach(photoData => { addPhotoParticle(photoData.src, photoData.aspect); });
         };
 
+        // 用专属链接里的照片整体替换场景中的照片（访客态只读展示）
+        window.replacePhotosInScene = function (photos) {
+            photoGroups.forEach(function (g) { if (g.parent) g.parent.remove(g); });
+            photoGroups = [];
+            particleSystem = particleSystem.filter(function (p) { return p.type !== 'PHOTO'; });
+            STATE.photoIndex = -1;
+            STATE.focusTarget = null;
+            if (photos && photos.length) {
+                photos.forEach(function (p) { addPhotoParticle(p.src, p.aspect); });
+            }
+        };
+
         // 照片前后切换 / 退出放大，供界面按钮调用
         window.focusPhotoByIndex = function (step) {
             if (STATE.mode !== 'FOCUS') return;
@@ -906,6 +918,7 @@ import * as THREE from '../vendor/three/core/three.module.js';
                 this.baseScale = mesh.scale.x;
                 this.posTree = new THREE.Vector3();
                 this.posScatter = new THREE.Vector3();
+                this.posExit = new THREE.Vector3();   // FOCUS 下非焦点照片的退场位（限幅，留在视野内）
 
                 const h = CONFIG.particles.treeHeight;
                 let t = Math.pow(Math.random(), 1.5);
@@ -919,7 +932,22 @@ import * as THREE from '../vendor/three/core/three.module.js';
                 let rScatter = 10 + Math.random() * 15;
                 const theta = Math.random() * Math.PI * 2;
                 const phi = Math.acos(2 * Math.random() - 1);
-                this.posScatter.set(rScatter * Math.sin(phi) * Math.cos(theta), rScatter * Math.sin(phi) * Math.sin(theta), rScatter * Math.cos(phi));
+                // 照片是大尺寸 mesh（散开时放大 2.5 倍），Y 必须限幅并居中，
+                // 否则旧公式 r*sin(phi)*sin(theta) 可到 ±25，照片会沉到屏幕下边界外。
+                // X/Z 用标准球面水平分布；Z 限幅避免贴到镜头前被放大到出界。
+                const scatterX = rScatter * Math.sin(phi) * Math.cos(theta);
+                // 树顶星星在 local y≈12.1，光晕下沿约 9.7；上限压到 6 避免照片顶到星星
+                const scatterY = THREE.MathUtils.clamp(rScatter * Math.cos(phi) * 0.38 + 1.5, -7, 6);
+                const scatterZ = THREE.MathUtils.clamp(rScatter * Math.sin(phi) * Math.sin(theta), -18, 12);
+                this.posScatter.set(scatterX, scatterY, scatterZ);
+
+                // 退场位：点开某张照片时，其余照片退到画面两侧/后方，Y 同样限幅居中，
+                // 且不挡住中央焦点照片（X 至少离中轴 6，Z 往后推）。
+                const exitSide = Math.random() < 0.5 ? -1 : 1;
+                const exitX = exitSide * (6 + Math.random() * 9);
+                const exitY = THREE.MathUtils.clamp(rScatter * Math.cos(phi) * 0.32 + 1.5, -6, 6);
+                const exitZ = THREE.MathUtils.clamp(-6 - Math.random() * 8, -16, -4);
+                this.posExit.set(exitX, exitY, exitZ);
                 // 散开时照片平滑趋近一个固定朝向；不再逐帧累加自转，
                 // 避免「+= 自转」与「*=0.9 衰减」互相拉扯、随帧率波动而抖动
                 this.scatterRot = new THREE.Euler(
@@ -949,8 +977,8 @@ import * as THREE from '../vendor/three/core/three.module.js';
                         this.mesh.lookAt(camera.position);
                         s = 4.5;
                     } else {
-                        target = this.posScatter;
-                        s = this.baseScale * 2.0;
+                        target = this.posExit;   // 退到两侧限幅位置，不再用可出界的 posScatter
+                        s = this.baseScale * 1.6;
                     }
                 } else {
                     this.mesh.rotation.x *= 0.95;
@@ -1084,10 +1112,10 @@ import * as THREE from '../vendor/three/core/three.module.js';
 
             try {
                 DIAG.model = '加载中…'; updateDiag();
-                const vision = await FilesetResolver.forVisionTasks("../vendor/mediapipe/wasm");
+                const vision = await FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm");
                 const makeOpts = function (delegate) {
                     return {
-                        baseOptions: { modelAssetPath: '../vendor/hand_landmarker.task', delegate: delegate },
+                        baseOptions: { modelAssetPath: './vendor/hand_landmarker.task', delegate: delegate },
                         runningMode: "VIDEO", numHands: 1
                     };
                 };
