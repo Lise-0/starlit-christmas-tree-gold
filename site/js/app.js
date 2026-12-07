@@ -95,6 +95,85 @@
         if (window.applyQuality) window.applyQuality(level);
     }
 
+    // ============================================================
+    // 专属链接：把主人设置的内容打包进 URL #（不上传服务器）
+    // 流程：照片压缩 → JSON → gzip → base64url → #gift=...
+    // ============================================================
+    const GIFT_HASH_PREFIX = 'gift=';
+
+    function bytesToBase64Url(bytes) {
+        let bin = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+        }
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function base64UrlToBytes(str) {
+        let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+    }
+    // 用 deflate(zlib) 压缩，比 gzip 省约 6% 长度；浏览器原生 CompressionStream('deflate') 支持。
+    // 解包时兼容旧版 gzip 链接（头字节 1f 8b）和未压缩的原始 JSON。
+    async function packGift(data) {
+        let bytes = new TextEncoder().encode(JSON.stringify(data));
+        if (typeof CompressionStream !== 'undefined') {
+            try {
+                const cs = new CompressionStream('deflate');
+                const w = cs.writable.getWriter(); w.write(bytes); w.close();
+                bytes = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+            } catch (e) { /* 不支持则存原文 */ }
+        }
+        return bytesToBase64Url(bytes);
+    }
+    async function unpackGift(str) {
+        let bytes = base64UrlToBytes(str);
+        if (typeof DecompressionStream !== 'undefined') {
+            let fmt = null;
+            if (bytes[0] === 0x1f && bytes[1] === 0x8b) fmt = 'gzip';   // 旧版链接
+            else if (bytes[0] === 0x78) fmt = 'deflate';               // 新版链接（zlib 头 78 01/9c/da）
+            if (fmt) {
+                try {
+                    const ds = new DecompressionStream(fmt);
+                    const w = ds.writable.getWriter(); w.write(bytes); w.close();
+                    bytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+                } catch (e) { /* 解不开则按原文处理 */ }
+            }
+        }
+        return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    // 为链接压缩单张照片（dataURL 压到小尺寸；站点内相对路径原样保留）
+    function compressPhotoForGift(photo, maxEdge, quality) {
+        maxEdge = maxEdge || 520; quality = quality || 0.62;
+        const src = photo.src;
+        if (!/^data:/.test(src)) return Promise.resolve({ src: src, aspect: photo.aspect || 1.4 });
+        return new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.max(1, Math.round(img.width * scale));
+                c.height = Math.max(1, Math.round(img.height * scale));
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                resolve({ src: c.toDataURL('image/jpeg', quality), aspect: photo.aspect || (img.width / img.height) });
+            };
+            img.onerror = () => resolve(null);
+            img.src = src;
+        });
+    }
+
+    function readGiftHash() {
+        const h = location.hash || '';
+        const i = h.indexOf(GIFT_HASH_PREFIX);
+        if (i < 0) return null;
+        return h.slice(i + GIFT_HASH_PREFIX.length);
+    }
+
     // ---------- 编辑页：读取主人上传的文件 ----------
     async function handleSetupFiles(input, btnId) {
         const btn = $(btnId);
@@ -233,6 +312,116 @@
         });
     }
 
+    // ============================================================
+    // 专属链接：主人端面板
+    // ============================================================
+    function openExclusivePanel() {
+        const p = $('exclusive-panel');
+        if (!p) return;
+        p.style.display = 'flex';
+        $('ex-progress').innerText = '点「生成」后会先压缩照片，稍等几秒。';
+        $('ex-link-box').value = '';
+        $('ex-copy-btn').style.display = 'none';
+        // 预填名字：主人填的署名，或上次填的
+        const nameInput = $('gift-name-input');
+        if (nameInput && !nameInput.value) nameInput.value = ($('owner-input') && $('owner-input').value.trim()) || '';
+    }
+    function closeExclusivePanel() {
+        const p = $('exclusive-panel');
+        if (p) p.style.display = 'none';
+    }
+
+    async function generateGiftLink() {
+        const btn = $('ex-gen-btn');
+        const prog = $('ex-progress');
+        const name = ($('gift-name-input') && $('gift-name-input').value.trim()) || '我的圣诞祝福';
+        try {
+            btn.disabled = true; prog.innerText = '正在压缩照片…';
+
+            const photos = (userPhotos.length ? userPhotos : CONTENT.photos) || [];
+            const packedPhotos = [];
+            for (let i = 0; i < photos.length; i++) {
+                prog.innerText = `正在压缩照片 ${i + 1}/${photos.length}…`;
+                const p = await compressPhotoForGift(photos[i]);
+                if (p) packedPhotos.push(p);
+            }
+
+            prog.innerText = '正在打包链接…';
+            // p 压成 [src, aspect] 二维数组，省掉重复的键名字符（旧版是 [{src,aspect}] 对象数组）
+            const gift = {
+                v: 1,
+                n: name,
+                g: ($('greeting-input') && $('greeting-input').value.trim()) || CONTENT.greeting,
+                o: ($('owner-input') && $('owner-input').value.trim()) || '',
+                q: ($('quality-select') && $('quality-select').value) || CONTENT.quality || 'high',
+                m: userMusicData || '',   // 音乐只用主人上传的；默认音乐用站点路径（见访客端）
+                p: packedPhotos.map(function (x) { return [x.src, x.aspect]; })
+            };
+            const token = await packGift(gift);
+
+            // 基础地址：去掉 edit / demo 等参数，只保留站点路径
+            const base = location.origin + location.pathname;
+            const link = base + '#' + GIFT_HASH_PREFIX + token;
+            $('ex-link-box').value = link;
+            $('ex-copy-btn').style.display = 'block';
+            const kb = (link.length / 1024).toFixed(1);
+            prog.innerText = `已生成（约 ${kb} KB）。点「复制链接」发给朋友即可。`;
+            $('ex-gen-btn').disabled = false;
+            copyText(link, $('ex-gen-btn'), '已生成 ✓');
+        } catch (e) {
+            prog.innerText = '生成失败：' + (e && e.message ? e.message : e);
+            $('ex-gen-btn').disabled = false;
+        }
+    }
+
+    function copyGiftLink() {
+        const link = $('ex-link-box') && $('ex-link-box').value;
+        if (!link) return;
+        copyText(link, $('ex-copy-btn'), '已复制 ✓');
+    }
+
+    // 访客：应用专属链接内容，进入只读成品态
+    async function enterGiftMode(token) {
+        let gift;
+        try {
+            gift = await unpackGift(token);
+        } catch (e) {
+            console.warn('专属链接解析失败：', e);
+            return false;
+        }
+        if (!gift || !Array.isArray(gift.p)) return false;
+
+        // 标题 / 署名 / 名牌
+        if ($('main-title')) $('main-title').innerText = gift.g || CONTENT.greeting;
+        const owner = gift.o || '';
+        if ($('credit')) $('credit').innerText = owner ? (owner + ' · 我的圣诞树') : 'MY CHRISTMAS · 我的圣诞树';
+        const badge = $('gift-badge');
+        if (badge) {
+            badge.innerText = '✦ ' + (gift.n || '专属祝福') + ' ✦';
+            badge.style.display = 'block';
+        }
+
+        // 用链接里的照片整体替换占位图；兼容新版 [src,aspect] 与旧版 {src,aspect}
+        const giftPhotos = (gift.p || []).map(function (x) {
+            return Array.isArray(x) ? { src: x[0], aspect: x[1] } : x;
+        });
+        if (window.replacePhotosInScene) window.replacePhotosInScene(giftPhotos);
+
+        // 直接进入成品态（跳过欢迎页、无编辑入口）
+        const opts = {
+            greeting: gift.g || CONTENT.greeting,
+            owner: owner,
+            photos: [],   // 已通过 replacePhotosInScene 替换
+            music: gift.m || './vendor/audio/ambient.wav',
+            quality: gift.q || CONTENT.quality || 'high'
+        };
+        // 避免 reveal 里 addPhotosToRunningScene 追加空数组无妨
+        reveal(opts);
+
+        // 隐藏"重新开始"里的编辑可能：访客态本就没有 edit；名牌保持显示
+        return true;
+    }
+
     // ---------- 查看类功能（访客可用，不涉及修改内容） ----------
     function switchPhoto(step) {
         if (window.focusPhotoByIndex) window.focusPhotoByIndex(step);
@@ -276,9 +465,23 @@
     }
 
     // ---------- 启动 ----------
-    window.onload = () => {
+    window.onload = async () => {
         if (window.startThreeEngine) window.startThreeEngine();
         const status = $('sys-status'), spinner = $('sys-spinner');
+
+        // 专属链接：访客打开带 #gift= 的链接，直接进入只读成品态
+        const giftToken = readGiftHash();
+        if (giftToken && !IS_EDIT) {
+            $('system-loader').style.display = 'none';
+            $('setup-screen').style.display = 'none';
+            $('fade-in').classList.add('gone');
+            const ok = await enterGiftMode(giftToken);
+            if (!ok) {
+                // 链接损坏则回退到普通访客欢迎页
+                location.hash = '';
+            }
+            return;
+        }
 
         if (DEMO) {
             $('system-loader').style.display = 'none';
@@ -298,6 +501,8 @@
             if ($('owner-input')) $('owner-input').value = CONTENT.owner || '';
             if ($('quality-select')) $('quality-select').value = CONTENT.quality || 'high';
             $('setup-screen').style.display = 'flex';
+            const fab = $('exclusive-fab');
+            if (fab) fab.style.display = 'flex';
             return;
         }
 
